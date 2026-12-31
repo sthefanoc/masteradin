@@ -23,7 +23,7 @@ class Response:
     body: bytes = b""
 
 
-Transport = Callable[[str], Awaitable[Response]]
+Transport = Callable[[str, int], Awaitable[Response]]
 
 
 async def resolve(host: str, port: int) -> str:
@@ -36,19 +36,25 @@ async def resolve(host: str, port: int) -> str:
     return addresses[0]
 
 
-def decode(raw: bytes, encoding: str) -> bytes:
+def decode(raw: bytes, encoding: str, limit: int = PAGE_BYTES) -> bytes:
+    if not 0 < limit <= PAGE_BYTES:
+        raise Denied("size")
     if encoding in ("", "identity"):
+        if len(raw) > limit:
+            raise Denied("size")
         return raw
     if encoding != "gzip":
         raise Denied("encoding")
     stream = zlib.decompressobj(16 + zlib.MAX_WBITS)
-    result = stream.decompress(raw, PAGE_BYTES + 1)
-    if len(result) > PAGE_BYTES or not stream.eof or stream.unused_data:
+    result = stream.decompress(raw, limit)
+    if not stream.eof or stream.unused_data:
         raise Denied("size")
     return result
 
 
-async def exchange(url: str, address: str, port: int) -> Response:
+async def exchange(
+    url: str, address: str, port: int, limit: int = PAGE_BYTES
+) -> Response:
     parts = urlsplit(url)
     tls = ssl.create_default_context() if parts.scheme == "https" else None
     reader, writer = await asyncio.open_connection(
@@ -109,14 +115,21 @@ async def exchange(url: str, address: str, port: int) -> Response:
                 if status != 200:
                     return Response(status, headers)
             elif isinstance(event, h11.Data):
-                raw.extend(event.data)
-                if len(raw) > PAGE_BYTES:
+                bound = (
+                    PAGE_BYTES
+                    if headers.get("content-encoding", "").lower() == "gzip"
+                    else limit
+                )
+                if len(raw) + len(event.data) > bound:
                     raise Denied("size")
+                raw.extend(event.data)
             elif isinstance(event, h11.EndOfMessage):
                 return Response(
                     status,
                     headers,
-                    decode(bytes(raw), headers.get("content-encoding", "").lower()),
+                    decode(
+                        bytes(raw), headers.get("content-encoding", "").lower(), limit
+                    ),
                 )
             else:
                 raise Denied("protocol")
@@ -124,11 +137,11 @@ async def exchange(url: str, address: str, port: int) -> Response:
         writer.close()
 
 
-async def fetch(url: str) -> Response:
+async def fetch(url: str, limit: int = PAGE_BYTES) -> Response:
     parts = urlsplit(url)
     port = 443 if parts.scheme == "https" else 80
     address = await resolve(parts.hostname or "", port)
-    return await exchange(url, address, port)
+    return await exchange(url, address, port, limit)
 
 
 NETWORK_ERRORS = (OSError, ValueError, zlib.error, h11.ProtocolError)

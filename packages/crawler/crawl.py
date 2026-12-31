@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 from packages.crawler import robots
 from packages.crawler.links import Links, priority
 from packages.crawler.policy import Denied, canonical, origin
-from packages.crawler.transport import NETWORK_ERRORS, Response, Transport
+from packages.crawler.transport import NETWORK_ERRORS, PAGE_BYTES, Response, Transport
 
 
 @dataclass
@@ -37,6 +37,7 @@ class Gate:
 
 # One broker process and event loop per deployment. HTTP/HTTPS share the same gate.
 gates: dict[str, Gate] = {}
+RENDER_BYTES = 15 * 1024 * 1024
 
 
 @dataclass
@@ -44,13 +45,18 @@ class Budget:
     requests: int = 0
     size: int = 0
 
-    def charge(self, size: int = 0) -> None:
-        if size:
-            self.size += size
-        else:
-            self.requests += 1
-        if self.requests > 100 or self.size > 15 * 1024 * 1024:
+    def charge(self) -> None:
+        if self.requests >= 100 or self.size >= RENDER_BYTES:
             raise Denied("render_limit")
+        self.requests += 1
+
+    def reserve(self) -> int:
+        """A failed read consumes its reservation even if no body is returned."""
+        limit = min(PAGE_BYTES, RENDER_BYTES - self.size)
+        if limit <= 0:
+            raise Denied("render_limit")
+        self.size += limit
+        return limit
 
 
 class Session:
@@ -64,16 +70,23 @@ class Session:
         self.visited: set[str] = set()
         self.hops = 0
 
-    async def request(self, url: str, page: bool = False) -> Response:
+    async def request(
+        self, url: str, page: bool = False, budget: Budget | None = None
+    ) -> Response:
         if self.gate.backoff > time.monotonic():
             raise Denied("rate_limited")
         if page:
             await asyncio.sleep(max(0, self.gate.next_page - time.monotonic()))
             self.gate.next_page = time.monotonic() + 1
+        limit = budget.reserve() if budget else PAGE_BYTES
         self.hops += 1
         try:
             async with asyncio.timeout(10):
-                response = await self.transport(url)
+                response = await self.transport(url, limit)
+                if budget:
+                    if len(response.body) > limit:
+                        raise Denied("render_limit")
+                    budget.size -= limit - len(response.body)
         except TimeoutError:
             raise Denied("timeout")
         except NETWORK_ERRORS:
@@ -131,7 +144,7 @@ class Session:
                 if url in self.visited:
                     raise Denied("duplicate")
                 self.visited.add(url)
-            response = await self.request(url, page=budget is None)
+            response = await self.request(url, page=budget is None, budget=budget)
             if response.status not in (301, 302, 303, 307, 308):
                 break
             chain.append(response.status)
@@ -147,8 +160,6 @@ class Session:
     async def resource(self, raw: str, budget: Budget) -> Response:
         url = canonical(raw)
         _, response, _ = await self.follow(url, budget=budget)
-        if response.body:
-            budget.charge(len(response.body))
         if media(response) not in {
             "text/css",
             "text/javascript",

@@ -22,7 +22,7 @@ def sample(
     calls: list[str] = []
     gates.clear()
 
-    async def request(url: str) -> Response:
+    async def request(url: str, _limit: int) -> Response:
         calls.append(url)
         return routes[url]
 
@@ -79,7 +79,9 @@ def test_mixed_dns_and_revalidation() -> None:
             await transport.fetch(ROOT + "/")
             with pytest.raises(Denied, match="destination"):
                 await transport.fetch(ROOT + "/")
-            sent.assert_awaited_once_with(ROOT + "/", "93.184.216.34", 443)
+            sent.assert_awaited_once_with(
+                ROOT + "/", "93.184.216.34", 443, transport.PAGE_BYTES
+            )
 
     asyncio.run(run())
 
@@ -155,7 +157,7 @@ def test_limits() -> None:
     with pytest.raises(Denied, match="render_limit"):
         Budget(100).charge()
     with pytest.raises(Denied, match="render_limit"):
-        Budget(10, 15 * 1024 * 1024).charge(1)
+        Budget(10, 15 * 1024 * 1024).charge()
 
 
 def test_stable_bounded_links() -> None:
@@ -202,7 +204,7 @@ def test_cancel_waiting_job_and_inflight_request() -> None:
         started = asyncio.Event()
         calls: list[str] = []
 
-        async def request(url: str) -> Response:
+        async def request(url: str, _limit: int) -> Response:
             calls.append(url)
             started.set()
             await asyncio.Event().wait()
@@ -269,4 +271,35 @@ def test_broker_stream_and_denied_inputs() -> None:
         assert response.headers["cache-control"] == "no-store"
         assert len(response.text.splitlines()) == 2
         assert "robots_unavailable" in response.text
-        request.assert_awaited_once_with(ROOT + "/robots.txt")
+        request.assert_awaited_once_with(ROOT + "/robots.txt", transport.PAGE_BYTES)
+
+
+@pytest.mark.parametrize("fail", [False, True])
+def test_render_remaining_capacity(fail: bool) -> None:
+    from packages.crawler.crawl import RENDER_BYTES
+
+    request = AsyncMock(
+        return_value=Response(200, {"content-type": "text/javascript"}, b"abc")
+    )
+    if fail:
+        request.side_effect = Denied("size")
+    session = Session(ROOT, request, Gate())
+    session.policy = {}
+    budget = Budget(1, RENDER_BYTES - 3)
+    if fail:
+        with pytest.raises(Denied, match="size"):
+            asyncio.run(session.resource(ROOT + "/a.js", budget))
+    else:
+        asyncio.run(session.resource(ROOT + "/a.js", budget))
+    assert budget.size == RENDER_BYTES
+    with pytest.raises(Denied, match="render_limit"):
+        asyncio.run(session.resource(ROOT + "/b.js", budget))
+    request.assert_awaited_once_with(ROOT + "/a.js", 3)
+
+
+@pytest.mark.parametrize("encoding", ["gzip", "identity"])
+def test_remaining_capacity_on_decompression(encoding: str) -> None:
+    raw = gzip.compress(b"abc") if encoding == "gzip" else b"abc"
+    assert transport.decode(raw, encoding, 3) == b"abc"
+    with pytest.raises(Denied, match="size"):
+        transport.decode(raw, encoding, 2)
