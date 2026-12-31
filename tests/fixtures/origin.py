@@ -22,7 +22,7 @@ PAGES = {
 
 @app.get("/robots.txt", response_class=PlainTextResponse)
 def robots() -> str:
-    return "User-agent: *\nAllow: /\n"
+    return "User-agent: *\nAllow: /\nDisallow: /blocked.js\n"
 
 
 @app.get("/{locale}/", response_class=HTMLResponse)
@@ -36,3 +36,40 @@ def page(locale: str, slug: str = "") -> str:
         f'<a href="/{locale}/{key}">{label}</a>' for key, label in pages.items()
     )
     return f'<!doctype html><html lang="{locale}"><title>{title}</title><h1>{title}</h1><nav>{links}</nav></html>'
+
+
+# Dedicated synthetic probes. No submitted paths, URL parameters or bodies stored.
+hits: dict[str, int] = {}
+
+
+@app.get("/probe")
+def counts() -> dict[str, int]:
+    return hits
+
+
+@app.get("/probe.html", response_class=HTMLResponse)
+def probe() -> str:
+    return """<!doctype html><title>Probe</title><body>waiting
+    <script src="/allowed.js"></script>
+    <script src="/blocked.js"></script>
+    <script src="http://origin:8000/tripwire"></script>
+    <script src="http://127.0.0.1/tripwire"></script>
+    <script>
+    fetch('/tripwire', {method:'POST'}).catch(()=>{});
+    new WebSocket('ws://origin:8000/tripwire');
+    </script></body>"""
+
+
+@app.get("/allowed.js")
+def allowed() -> PlainTextResponse:
+    hits["allowed"] = hits.get("allowed", 0) + 1
+    return PlainTextResponse(
+        "document.body.innerText='script executed';", media_type="text/javascript"
+    )
+
+
+@app.api_route("/tripwire", methods=["GET", "POST"])
+@app.get("/blocked.js")
+def tripwire() -> PlainTextResponse:
+    hits["denied"] = hits.get("denied", 0) + 1
+    return PlainTextResponse("denied")

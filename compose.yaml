@@ -51,11 +51,32 @@ services:
       test: ["CMD", "python", "-c", "import os,time; assert time.time()-os.stat('/tmp/heartbeat').st_mtime < 10"]
   broker:
     <<: *python
-    command: uvicorn packages.crawler.broker:app --host 0.0.0.0 --no-access-log
+    command: uvicorn tests.fixtures.broker:app --host 0.0.0.0 --no-access-log
     networks: [crawl, fixtures]
+    depends_on:
+      renderer:
+        condition: service_healthy
+    volumes: [render:/run/render:ro]
     healthcheck:
       <<: *health
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/ready')"]
+  renderer:
+    build:
+      context: .
+      dockerfile: infra/renderer.Dockerfile
+    network_mode: none
+    init: true
+    read_only: true
+    tmpfs: [/tmp]
+    volumes: [render:/run/render]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true", "seccomp=./infra/renderer-seccomp.json"]
+    mem_limit: 1g
+    pids_limit: 256
+    shm_size: 256mb
+    healthcheck:
+      <<: *health
+      test: ["CMD", "test", "-S", "/run/render/browser.sock"]
   origin:
     <<: *python
     command: uvicorn tests.fixtures.origin:app --host 0.0.0.0 --no-access-log
@@ -88,3 +109,4 @@ networks:
   edge: {}
 volumes:
   data:
+  render:
