@@ -6,3 +6,5 @@ ruff
 mypy
 pytest
 httpx
+h11
+idna

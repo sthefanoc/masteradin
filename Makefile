@@ -26,6 +26,8 @@ check: up
 	docker compose exec -T api mypy --strict --explicit-package-bases --cache-dir=/tmp/types apps infra packages tests scripts
 	docker compose exec -T api python -m pytest -p no:cacheprovider
 	docker compose exec -T web npm run check
+	docker compose exec -T renderer node -e 'const os=require("node:os"); if(process.getuid()===0 || Object.keys(os.networkInterfaces()).some(n=>n!=="lo") || process.env.DATABASE_URL || process.env.REDIS_URL) process.exit(1)'
+	docker compose exec -T broker python -m tests.integration.crawl_probe
 	sh scripts/outage.sh
 	$(MAKE) smoke
 
