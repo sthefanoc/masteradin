@@ -2,7 +2,7 @@
 
 ## Required staging checks
 
-QA records commands, environment, commit, time, outcomes and sanitized evidence. Never check off a test based on intention. The initial GitHub Actions job validates documentation only. MA-101 must extend the same check job before application changes can pass.
+QA records commands, environment, commit, time, outcomes and sanitized evidence. Never check off a test based on intention. The GitHub Actions check job runs make bootstrap and make check on a fresh runner. See [setup](setup.md) for current coverage and limitations.
 
 - [ ] Fresh locked install, build, lint, types and unit checks pass. Migration from blank and previous versions succeeds. Backup restore rehearsed.
 - [ ] Local integration fixtures cover allow, deny, partial, timeout, retry, cancellation, quota, deletion and provider outage. Inspect origin request counts.

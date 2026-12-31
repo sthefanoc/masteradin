@@ -1,0 +1,8 @@
+fastapi
+uvicorn
+psycopg[binary]
+redis
+ruff
+mypy
+pytest
+httpx

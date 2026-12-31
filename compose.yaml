@@ -1,0 +1,90 @@
+x-python: &python
+  image: ${COMPOSE_PROJECT_NAME}-python:local
+  pull_policy: never
+x-health: &health
+  interval: 3s
+  timeout: 5s
+  retries: 20
+x-storage: &storage
+  DATABASE_URL: ${DATABASE_URL:?run make bootstrap}
+  REDIS_URL: ${REDIS_URL:?run make bootstrap}
+services:
+  db:
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    environment:
+      POSTGRES_USER: masteradin
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run make bootstrap}
+    volumes: [data:/var/lib/postgresql/data]
+    networks: [storage]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "pg_isready", "-U", "masteradin", "-h", "127.0.0.1"]
+  queue:
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    networks: [storage]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "redis-cli", "ping"]
+  api:
+    <<: *python
+    build:
+      context: .
+      dockerfile: infra/python.Dockerfile
+    environment:
+      <<: *storage
+      SESSION_SECRET: ${SESSION_SECRET:?run make bootstrap}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL}
+    command: uvicorn apps.api.main:app --host 0.0.0.0 --no-access-log
+    networks: [storage, frontend]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/ready', timeout=4)"]
+  worker:
+    <<: *python
+    environment:
+      <<: *storage
+      BROKER_URL: ${BROKER_URL}
+    command: python -m apps.worker.main
+    networks: [storage, crawl]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "python", "-c", "import os,time; assert time.time()-os.stat('/tmp/heartbeat').st_mtime < 10"]
+  broker:
+    <<: *python
+    command: uvicorn packages.crawler.broker:app --host 0.0.0.0 --no-access-log
+    networks: [crawl, fixtures]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/ready')"]
+  origin:
+    <<: *python
+    command: uvicorn tests.fixtures.origin:app --host 0.0.0.0 --no-access-log
+    networks: [fixtures]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/en/')"]
+  web:
+    build:
+      context: .
+      dockerfile: infra/web.Dockerfile
+    networks: [frontend, edge]
+    ports: ["127.0.0.1:3100:3000"]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/en').then(r=>process.exit(r.ok?0:1))"]
+  browser:
+    profiles: [test]
+    build:
+      context: .
+      dockerfile: infra/browser.Dockerfile
+    networks: [frontend]
+    init: true
+    shm_size: 512mb
+networks:
+  storage: {internal: true}
+  frontend: {internal: true}
+  crawl: {internal: true}
+  fixtures: {internal: true}
+  edge: {}
+volumes:
+  data:
