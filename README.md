@@ -2,7 +2,7 @@
 
 Masteradin will help website owners find three kinds of problems. Can a crawler reach the page? Can a reader understand the offer? Can customers find reliable answers? Each finding should link to evidence, a repair and a way to check it.
 
-**Planning repository.** No application or deployment is included yet. Work starts on `staging`. The default `production` branch only receives owner-approved milestones.
+**Phase 1 bootstrap.** Run `make bootstrap` and `make check` to exercise the [local stack](docs/setup.md). Submission is disabled until the crawl boundary and job lifecycle are implemented. Work starts on `staging`. The default `production` branch only receives owner-approved milestones.
 
 ## Start one phase
 

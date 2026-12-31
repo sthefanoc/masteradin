@@ -19,21 +19,25 @@ codex "Act as Masteradin orchestrator. Follow AGENTS.md and .agents/orchestrator
 
 A fresh clone defaults to production. Until the first promotion, access the planning documents with `git switch staging` in a fresh unused clone. Do not run a coordinator from the empty production tree.
 
-## MA-101 deliverables
+## Local stack
 
-These are commands to implement. They do not exist in the planning commit.
+Use Make, Python 3.10+ and Docker with Compose v2.24+ (tested with v5.5.0). Reserve port 3100. Run in a dedicated checkout with no production environment variables. Compose creates a project named after that checkout. Do not share its storage with other projects. The check suite briefly stops both storage services.
 
-| Command | Required behavior |
-|---|---|
-| make bootstrap | Verify pinned Node, Python, package managers, Docker Compose and browser packages. Install locked dependencies. Generate local-only settings. |
-| make up | Start DB, queue, test origin, broker, web, API and worker. Print local URLs and readiness. |
-| make migrate | Apply pending migrations with a single writer. |
-| make fixtures | Seed synthetic bilingual content and deterministic provider responses. |
-| make check | Run formatting, lint, types, unit, integration, migration, docs and browser tests. |
-| make smoke | Submit a fixture URL, poll, inspect evidence and clean up. |
-| make down | Stop services without deleting volumes. |
+```sh
+make bootstrap
+make up
+make fixtures
+make check
+make down
+```
 
-Keep an example environment file with empty secrets. Document DATABASE_URL, REDIS_URL, PUBLIC_BASE_URL, BROKER_URL, SESSION_SECRET, audit limits and retention. Use local fixtures and providers disabled by default. Test fixtures require a dedicated isolated test network. Never relax production address validation. Keep model, email, OAuth and API credentials in the environment's secret store only when approved. Fail startup for enabled features missing required settings.
+- `make bootstrap` creates an ignored, private .env if missing. It builds the pinned Python 3.13.18 and Node 24.24.0 images, verifies pip 26.2.2 and npm 11.21.3, installs hash-locked Python and npm dependencies and verifies Playwright 1.66.1. It requires registry access. Repeat after source changes to rebuild. Docker image digests pin the compiler and package manager environments.
+- `make up` starts PostgreSQL 17 and Redis 7, runs `make migrate` under a PostgreSQL transaction lock, then waits for all services. Open [English](http://127.0.0.1:3100/en) or [Português](http://127.0.0.1:3100/pt-BR). Check /api/live and /api/ready via the same origin. The API returns 503 if the migrated database or queue is unavailable. The worker writes a local heartbeat with no incoming port.
+- `make fixtures` starts the immutable bilingual test origin and reads both roots through the isolated test network. Seed data lives in tests/fixtures/origin.py. No provider integrations are installed. The broker only serves health checks.
+- `make check` starts the stack, repeats the migration, verifies docs, formatting, lint, types, unit and integration tests, probes storage outages, then calls `make smoke`. The smoke test uses Chromium against local synthetic UI only. Extend it to submit, poll, inspect evidence and delete once MA-103 adds those routes. This test browser must never load submitted content.
+- `make down` preserves database volumes. Keep .env with the matching volume. For empty storage, use a separate checkout with a unique Compose project name after stopping the first one.
+
+Use .env.example as a reference. POSTGRES_PASSWORD and DATABASE_URL configure the local database, REDIS_URL the private queue, SESSION_SECRET a local random secret, PUBLIC_BASE_URL the web origin and BROKER_URL the internal broker. MAX_PAGES, AUDIT_TIMEOUT_SECONDS and RETENTION_HOURS reserve defaults for the audit service. There is no submission endpoint yet. Never use this development configuration or its secrets for production.
 
 ## Owner-managed deployment
 

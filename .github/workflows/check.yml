@@ -9,9 +9,12 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: python3 scripts/check_docs.py
+      - run: make bootstrap
+      - run: make check
+      - if: always()
+        run: make down
