@@ -77,9 +77,10 @@ async function inspect(page) {
 
 // Lighthouse has no broker channel. Replay the approved mobile assets over CDP
 // pipes, never start a debugging TCP listener or continue a network request.
-async function measure(root, assets, client) {
+async function measure(root, assets, client, diagnostic) {
 	const browser = await puppeteer.launch({
-		executablePath: chromium.executablePath(),
+		executablePath: "/test/lab-browser",
+		headless: "shell",
 		pipe: true,
 		args,
 		timeout: 5000,
@@ -88,6 +89,7 @@ async function measure(root, assets, client) {
 	client.once("close", close);
 	try {
 		if (client.destroyed) return null;
+		diagnostic.stage = "interception";
 		const page = await browser.newPage();
 		await page.setBypassServiceWorker(true);
 		await page.setRequestInterception(true);
@@ -124,6 +126,7 @@ async function measure(root, assets, client) {
 				req.respond(value).catch(() => {});
 			}
 		});
+		diagnostic.stage = "navigation";
 		const run = await lighthouse(
 			root.url,
 			{
@@ -149,13 +152,15 @@ async function measure(root, assets, client) {
 			undefined,
 			page,
 		);
-		if (
-			first ||
-			!run ||
-			run.lhr.runtimeError ||
-			run.lhr.finalDisplayedUrl !== root.url
-		)
+		if (first || !run) return null;
+		if (run.lhr.runtimeError) {
+			diagnostic.stage =
+				run.lhr.runtimeError.code === "NO_FCP" ? "no_paint" : "runtime";
 			return null;
+		}
+		diagnostic.stage = "destination";
+		if (run.lhr.finalDisplayedUrl !== root.url) return null;
+		diagnostic.stage = "metrics";
 		const metric = (id) => run.lhr.audits[id]?.numericValue ?? null;
 		return {
 			observedAt: run.lhr.fetchTime,
@@ -250,12 +255,16 @@ async function render(client) {
 		await browser.close();
 	}
 	if (client.destroyed) return;
-	const lab = await measure(root, mobileAssets, client).catch(() => null);
+	const diagnostic = { stage: "launch" };
+	const lab = await measure(root, mobileAssets, client, diagnostic).catch(
+		() => null,
+	);
 	write({
 		result: {
 			text: devices[0]?.text || "",
 			devices,
 			lab,
+			labStage: diagnostic.stage,
 			omitted,
 			truncated: attempts > 100,
 		},

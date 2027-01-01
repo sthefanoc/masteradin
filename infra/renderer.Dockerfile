@@ -2,6 +2,7 @@ FROM mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b56
 WORKDIR /test
 COPY packages/crawler/lab/package*.json .
 RUN npm ci --ignore-scripts --no-audit && npx playwright --version | grep '1.66.1'
+RUN ln -s /ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell /test/lab-browser && test -x /test/lab-browser
 RUN mkdir /run/render && chown pwuser /run/render
 COPY packages/crawler/renderer.mjs .
 USER pwuser
