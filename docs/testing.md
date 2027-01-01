@@ -11,6 +11,12 @@ QA records commands, environment, commit, time, outcomes and sanitized evidence.
 - [ ] Run the assigned phase's exit criteria and previous regression suites. Record throughput, queue drain, memory, cost, worst observed latency and skipped checks against approved limits.
 - [ ] Confirm all task issues resolved, exact staging SHA tested, CI green and release branch identical. No unresolved release blockers.
 
+### Anonymous job checks
+
+- [ ] Run `make check` against a clean project. Confirm storage isolation, concurrent duplicate submissions, all three quota buckets, lease recovery, blocked and partial reports, deletion and expiry. See [job behavior](jobs.md).
+- [ ] Confirm a real secure browser accepts the session cookie on the configured origin and retains ownership through refresh. The isolated HTTP smoke client holds the cookie in memory for its API requests.
+- [ ] Verify the ingress passes the intended network identity to the trusted application boundary before enabling public submissions.
+
 ## Handoff for the promotion PR
 
 Copy this block and complete it. Leave production fields for the owner.

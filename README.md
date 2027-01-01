@@ -2,7 +2,7 @@
 
 Masteradin will help website owners find three kinds of problems. Can a crawler reach the page? Can a reader understand the offer? Can customers find reliable answers? Each finding should link to evidence, a repair and a way to check it.
 
-**Phase 1 bootstrap.** Run `make bootstrap` and `make check` to exercise the [local stack](docs/setup.md). Submission is disabled until the crawl boundary and job lifecycle are implemented. Work starts on `staging`. The default `production` branch only receives owner-approved milestones.
+**Phase 1 anonymous jobs.** Run `make bootstrap` and `make check` to exercise the [local stack](docs/setup.md). The [audit API](docs/jobs.md) accepts local fixture submissions. Public submissions remain disabled by default. Work starts on `staging`. The default `production` branch only receives owner-approved milestones.
 
 ## Start one phase
 

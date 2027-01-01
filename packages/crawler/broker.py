@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 
 from packages.crawler.crawl import crawl
 from packages.crawler.policy import Denied, canonical
+from packages.crawler.steps import steps
 from packages.crawler.transport import Transport, fetch
 
 
@@ -42,6 +43,7 @@ def create_app(transport: Transport) -> FastAPI:
             headers={"Cache-Control": "no-store"},
         )
 
+    app.include_router(steps(transport))
     return app
 
 

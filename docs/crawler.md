@@ -4,7 +4,7 @@
 
 Run `make bootstrap` and `make check`. The Compose broker uses [the fixture transport](../tests/fixtures/broker.py). Only `http://fixture.example` maps to the fixed isolated origin. The synthetic roots are `/en/` and `/pt-BR/`. The fixture transport cannot open a connection to an input-selected address. No public site is contacted during the crawl tests. Never point a public submission service at the fixture transport.
 
-The broker accepts internal POST requests on `/crawl` from the worker. For a synthetic sample after `make up`, print only the event types and aggregate counts.
+The broker accepts internal POST requests on `/crawl` for direct probes. The [job worker](jobs.md) requests one event at a time using `/steps/{id}` so recovery can reuse an in-flight result. For a synthetic sample after `make up`, print only the event types and aggregate counts.
 
 ```sh
 docker compose exec -T worker python - <<'PY'
@@ -20,7 +20,7 @@ PY
 
 The private NDJSON stream carries one page or skip per attempted target, then a done event with counts. A page includes the requested and final URLs, depth, status, redirect codes, observation time, HTML, robots policy text, X-Robots-Tag and optional root render. Extract sanitized evidence and discard the page immediately. Never log or forward the raw stream to the web app. Treat an interrupted stream without a done event as incomplete. A root skip yields a blocked or failed audit. Repeated links and excluded resources are scope information.
 
-The worker should use an asynchronous HTTP stream, cancel its task and close the connection on cancellation, lease loss or deadline. Uvicorn and Starlette cancel the streaming producer on disconnect. The producer owns the origin gate and browser socket. Cancelled waits do not start new requests. An in-flight request may already have reached the origin. Check cancellation again before persisting each result.
+For a direct probe, close the stream on cancellation or deadline. For a job, the broker pauses before fetching another page until the worker acknowledges the previous result. The worker cancels its in-flight task on lease loss and closes the broker cursor after completion, deadline or deletion. Uvicorn and Starlette cancel the streaming producer on disconnect. The producer owns the origin gate and browser socket. Cancelled waits do not start new requests. An in-flight request may already have reached the origin. Check cancellation again before persisting each result.
 
 ## Policy and scope
 
