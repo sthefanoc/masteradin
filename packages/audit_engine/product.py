@@ -9,6 +9,11 @@ from packages.audit_engine.html import clean
 from packages.audit_engine.models import Status
 
 Comparison = tuple[Status, str]
+# Detect monetary signals separately. An unsupported second amount must
+# prevent comparison even if only the first amount can be normalized.
+MONEY = re.compile(
+    r"(?:\b(?:USD|BRL|EUR|CAD|GBP|JPY|AUD|MXN|CNY|CHF)\b|[$€£¥₹₽₩])", re.IGNORECASE
+)
 PRICE = re.compile(
     r"(?<!\w)(USD|BRL|EUR|R\$|US\$|€)\s*(\d{1,9}(?:[.,]\d{1,2})?)(?![\d.,])",
     re.IGNORECASE,
@@ -80,7 +85,7 @@ def compare(
         )
     else:
         prices = PRICE.findall(text)
-        if len(prices) != 1:
+        if len(prices) != 1 or len(MONEY.findall(text)) != 1:
             return unknown
         symbol, amount = prices[0]
         currency = {"R$": "BRL", "US$": "USD", "€": "EUR"}.get(

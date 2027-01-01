@@ -289,3 +289,11 @@ def test_unsupported_or_ambiguous_graph(before: str, after: str) -> None:
     assert data["schema.syntax"] == "pass"
     for field in ("type", "availability", "price", "priceCurrency"):
         assert data["schema." + field] == "unknown"
+
+
+@pytest.mark.parametrize(
+    "second", ["R$139,00.", "R$1.299,00", "$139.00", "1.299,00 EUR", "£129"]
+)
+def test_ambiguous_money_signals(second: str) -> None:
+    data = statuses(page(OFFER.replace("R$129,00", "R$129,00 ou " + second)))
+    assert data["schema.price"] == data["schema.priceCurrency"] == "unknown"
