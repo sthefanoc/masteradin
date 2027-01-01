@@ -136,8 +136,8 @@ def save(job: Row, position: int, event: dict[str, Any]) -> bool:
             finish(db, row["id"], reason, counts)
             return False
         db.execute(
-            """INSERT INTO audit_pages (id,audit_id,position,url,status,skip,observed_at,evidence)
-                 VALUES (%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (audit_id,url) DO NOTHING""",
+            """INSERT INTO audit_pages (id,audit_id,position,url,status,skip,observed_at,evidence,analysis)
+                 VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (audit_id,url) DO NOTHING""",
             (
                 uuid4(),
                 row["id"],
@@ -147,6 +147,7 @@ def save(job: Row, position: int, event: dict[str, Any]) -> bool:
                 page["skip"],
                 page["observedAt"],
                 Jsonb(page["evidence"]),
+                Jsonb(page["analysis"]) if page["analysis"] else None,
             ),
         )
         counts = row["skips"]

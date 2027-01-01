@@ -19,7 +19,16 @@ def probe() -> None:
         )
         response.raise_for_status()
         page, done = [json.loads(line) for line in response.iter_lines()]
-        assert "script executed" in page["page"]["render"]["text"]
+        result = page["page"]["render"]
+        assert [d["device"] for d in result["devices"]] == ["mobile", "desktop"]
+        assert all(
+            "script executed" in d["text"] and d["axe"] is not None
+            for d in result["devices"]
+        )
+        assert result["lab"] and result["lab"]["fcpMs"] is not None, result.get(
+            "labStage"
+        )
+        assert result["lab"]["omitted"] > 0 and result["omitted"] > 0
         assert done["counts"]["robots_denied"] == 1
         assert done["counts"]["destination"] == 1
         assert done["counts"]["port"] == 1

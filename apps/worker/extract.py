@@ -1,70 +1,44 @@
-"""Extract only bounded public evidence. Never persist HTML or renderer output."""
+"""Extract bounded evidence without storing HTML or raw renderer output."""
 
-import hashlib
 import re
 from datetime import UTC, datetime
-from html.parser import HTMLParser
 from typing import Any
 
+from packages.audit_engine.analyze import analyze
 from packages.crawler.policy import canonical
-
-
-class Title(HTMLParser):
-    def __init__(self) -> None:
-        super().__init__()
-        self.active = False
-        self.value = ""
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        self.active = tag == "title" and not self.value
-
-    def handle_endtag(self, tag: str) -> None:
-        self.active = False
-
-    def handle_data(self, data: str) -> None:
-        if self.active:
-            self.value += data[: max(0, 512 - len(self.value))]
 
 
 def extract(event: dict[str, Any]) -> dict[str, Any]:
     if "skip" in event:
-        return {
+        result: dict[str, Any] = {
             "url": canonical(event["url"]),
             "status": None,
             "skip": event["skip"],
             "observedAt": datetime.now(UTC),
             "evidence": [],
+            "analysis": None,
         }
+        match = re.fullmatch(r"http_(\d{3})", event["skip"])
+        if match:
+            check, observed = analyze(
+                {"url": result["url"], "depth": 1, "status": int(match[1])}
+            )
+            # Only the status was measured. No markup or browser was sampled.
+            check.findings = [
+                finding for finding in check.findings if finding.rule == "fetch.status"
+            ]
+            finding = check.findings[0]
+            result["evidence"] = [observed[finding.evidenceIndex]]
+            finding.evidenceIndex = 0
+            result["analysis"] = check.model_dump(mode="json")
+        return result
     page = event["page"]
-    parser = Title()
-    try:
-        parser.feed(page["html"][:65536])
-        parser.close()
-    except (AssertionError, ValueError):
-        parser.value = ""
-    title = " ".join(
-        "".join(c for c in parser.value if c.isprintable() or c.isspace()).split()
-    )
-    excerpt = re.sub(
-        r"(?i)\S+@\S+|https?://\S+|(?:token|password|secret|api[_-]?key)\s*[:=]\s*\S+|[a-z0-9_-]{32,}",
-        "[redacted]",
-        title,
-    )
-    evidence = (
-        [
-            {
-                "selector": "title",
-                "excerpt": excerpt[:240],
-                "textHash": hashlib.sha256(title.encode()).hexdigest(),
-            }
-        ]
-        if title
-        else []
-    )
+    analysis, evidence = analyze(page)
     return {
         "url": canonical(page["url"]),
         "observedAt": page["observedAt"],
         "status": page["status"],
         "skip": None,
         "evidence": evidence,
+        "analysis": analysis.model_dump(mode="json"),
     }

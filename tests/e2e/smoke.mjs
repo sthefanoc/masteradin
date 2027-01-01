@@ -60,6 +60,13 @@ try {
   assert.equal(report.status, 200);
   assert.match(report.headers.get("cache-control"), /no-store/);
   const data = await report.json();
+  assert.equal(data.version, 2);
+  assert.equal(data.pages[0].analysis.devices.length, 2);
+  assert.equal(data.pages[0].analysis.lab.scope, "isolated_replay");
+  assert.ok(data.scores.length > 0);
+  assert.equal(data.pages[1].analysis.lab, null);
+  const product = data.pages.find(p => p.url.endsWith("/product"));
+  assert.equal(product.analysis.findings.find(f => f.rule === "schema.price").status, "fail");
   assert.equal(data.pages[0].evidence[0].excerpt, "Store");
   assert.equal((await fetch(statusUrl + "/report")).status, 404);
 } finally {
