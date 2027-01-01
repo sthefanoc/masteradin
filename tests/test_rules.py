@@ -239,3 +239,53 @@ def test_scoring_gate_and_rounding() -> None:
     for f in example.findings:
         f.status = "unknown"
     assert scores([example])[0].coverage == 0 and scores([example])[0].score is None
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "Not in stock",
+        "Não está em estoque",
+        "Isn't in stock",
+        "Sem produtos em estoque",
+    ],
+)
+def test_negated_stock_stays_unknown(phrase: str) -> None:
+    assert (
+        statuses(page(OFFER.replace("Em estoque", phrase)))["schema.availability"]
+        == "unknown"
+    )
+
+
+@pytest.mark.parametrize(
+    "replacement",
+    [
+        "https://unsupported.example/InStock",
+        "https://schema.org.evil.example/InStock",
+        "stock/InStock",
+    ],
+)
+def test_unsupported_stock_identifier(replacement: str) -> None:
+    sample = OFFER.replace("https://schema.org/InStock", replacement)
+    assert statuses(page(sample))["schema.availability"] == "unknown"
+
+
+@pytest.mark.parametrize(
+    "before,after",
+    [
+        (
+            '"@type":"Product"',
+            '"@context":"https://unsupported.example","@type":"Product"',
+        ),
+        ('"@type":"Offer"', '"@context":{"price":"other"},"@type":"Offer"'),
+        (
+            '"@type":"Offer"',
+            '"@type":"Offer","@id":"#oferta","price":0},{"@type":"Offer"',
+        ),
+    ],
+)
+def test_unsupported_or_ambiguous_graph(before: str, after: str) -> None:
+    data = statuses(page(OFFER.replace(before, after)))
+    assert data["schema.syntax"] == "pass"
+    for field in ("type", "availability", "price", "priceCurrency"):
+        assert data["schema." + field] == "unknown"

@@ -16,6 +16,9 @@ PRICE = re.compile(
 AVAILABLE = re.compile(
     r"\b(in stock|out of stock|em estoque|esgotado|indisponível)\b", re.IGNORECASE
 )
+NEGATION = re.compile(
+    r"\b(?:not|never|without|não|nao|sem|nunca)\b|n['’]t\b", re.IGNORECASE
+)
 KNOWN = {
     "Product",
     "Offer",
@@ -61,9 +64,15 @@ def compare(
         return "irrelevant", "optional_missing"
     if field == "availability":
         matches = AVAILABLE.findall(text)
-        expected = str(offer[field]).split("/")[-1]
-        if len(matches) != 1 or expected not in ("InStock", "OutOfStock"):
+        code = offer[field]
+        identifier = (
+            re.fullmatch(r"(?:https?://schema\.org/)?(InStock|OutOfStock)", code)
+            if isinstance(code, str)
+            else None
+        )
+        if len(matches) != 1 or identifier is None or NEGATION.search(text):
             return unknown
+        expected = identifier[1]
         visible = (
             "InStock"
             if matches[0].casefold() in ("in stock", "em estoque")
@@ -93,6 +102,30 @@ def compare(
     return ("pass" if visible == expected else "fail", f"{visible} / {expected}")
 
 
+def supported_graph(value: Any, definitions: set[str], depth: int = 0) -> bool:
+    # Never resolve a remote context. A nested override changes the meaning
+    # of descendants even when every local key still looks familiar.
+    if depth > 32:
+        return False
+    if isinstance(value, list):
+        return all(supported_graph(item, definitions, depth + 1) for item in value)
+    if not isinstance(value, dict):
+        return True
+    if "@context" in value and value["@context"] not in (
+        "https://schema.org",
+        "http://schema.org",
+        "https://schema.org/",
+        "http://schema.org/",
+    ):
+        return False
+    if "@id" in value and len(value) > 1:
+        key = value["@id"]
+        if not isinstance(key, str) or not key or key in definitions:
+            return False
+        definitions.add(key)
+    return all(supported_graph(item, definitions, depth + 1) for item in value.values())
+
+
 def structured(blocks: list[str], text: str | None) -> dict[str, Comparison]:
     fields = ("price", "priceCurrency", "availability")
     results: dict[str, Comparison] = {
@@ -102,19 +135,17 @@ def structured(blocks: list[str], text: str | None) -> dict[str, Comparison]:
         return results
     nodes: list[dict[str, Any]] = []
     unsupported = False
+    definitions: set[str] = set()
     try:
         for raw in blocks:
             data = json.loads(raw, parse_constant=reject_constant)
+            if not supported_graph(data, definitions):
+                unsupported = True
             values = data if isinstance(data, list) else [data]
             for node in values:
                 if not isinstance(node, dict):
                     unsupported = True
                     continue
-                if "@context" in node and str(node["@context"]).rstrip("/") not in (
-                    "https://schema.org",
-                    "http://schema.org",
-                ):
-                    unsupported = True
                 graph = node.get("@graph", [node])
                 if not isinstance(graph, list) or len(nodes) + len(graph) > 128:
                     unsupported = True
@@ -131,6 +162,9 @@ def structured(blocks: list[str], text: str | None) -> dict[str, Comparison]:
     results["syntax"] = ("pass", str(len(blocks)))
     if unsupported or not nodes or any(n["@type"] not in KNOWN for n in nodes):
         results["type"] = ("unknown", "unsupported")
+        if any(n["@type"] == "Product" for n in nodes):
+            for field in fields:
+                results[field] = ("unknown", "ambiguous")
         return results
     products = [n for n in nodes if n["@type"] == "Product"]
     offers = {
