@@ -23,3 +23,46 @@ try {
 } finally {
   await browser.close();
 }
+
+// This isolated test container talks HTTP to a private address, so exercise
+// the Secure cookie with an explicit in-memory client rather than relaxing it.
+const origin = "http://127.0.0.1:3100";
+const session = await fetch(base + "/api/v1/session", {
+  method: "POST", headers: { origin },
+});
+assert.equal(session.status, 204);
+const cookie = session.headers.get("set-cookie").split(";")[0];
+const headers = {
+  origin, cookie, "content-type": "application/json",
+  "idempotency-key": crypto.randomUUID(),
+};
+const submission = await fetch(base + "/api/v1/audits", {
+  method: "POST", headers,
+  body: JSON.stringify({ url: "http://fixture.example/en/", locale: "en", maxPages: 5 }),
+});
+assert.equal(submission.status, 202);
+const statusUrl = base + (await submission.json()).statusUrl;
+try {
+  const deadline = Date.now() + 125000;
+  while (true) {
+    const response = await fetch(statusUrl, { headers });
+    assert.equal(response.status, 200);
+    const progress = await response.json();
+    if (!progress.nextPollMs) {
+      assert.equal(progress.state, "complete");
+      assert.equal(progress.completed, 5);
+      break;
+    }
+    assert.ok(Date.now() < deadline);
+    await new Promise(resolve => setTimeout(resolve, progress.nextPollMs));
+  }
+  const report = await fetch(statusUrl + "/report", { headers });
+  assert.equal(report.status, 200);
+  assert.match(report.headers.get("cache-control"), /no-store/);
+  const data = await report.json();
+  assert.equal(data.pages[0].evidence[0].excerpt, "Store");
+  assert.equal((await fetch(statusUrl + "/report")).status, 404);
+} finally {
+  assert.equal((await fetch(statusUrl, { method: "DELETE", headers })).status, 204);
+  assert.equal((await fetch(statusUrl, { headers })).status, 404);
+}

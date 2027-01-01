@@ -1,6 +1,9 @@
 # Owner-managed overlay. Never use in tests. The host must enforce the egress
 # boundary documented in docs/setup.md before enabling submissions.
 services:
+  api:
+    environment:
+      AUDIT_MODE: ${PUBLIC_AUDIT_MODE:-disabled}
   broker:
     command: uvicorn packages.crawler.broker:app --host 0.0.0.0 --no-access-log
     networks: !override [crawl, public]

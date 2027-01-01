@@ -21,6 +21,7 @@ check: up
 	$(MAKE) migrate
 	$(MAKE) fixtures
 	python3 scripts/check_docs.py
+	docker compose exec -T api python -m scripts.client --check
 	docker compose exec -T api ruff format --no-cache --check apps infra packages tests scripts
 	docker compose exec -T api ruff check --no-cache apps infra packages tests scripts
 	docker compose exec -T api mypy --strict --explicit-package-bases --cache-dir=/tmp/types apps infra packages tests scripts
