@@ -21,6 +21,7 @@ def ts(schema: dict[str, Any]) -> str:
         return f"Record<string, {ts(schema['additionalProperties'])}>"
     return {
         "integer": "number",
+        "number": "number",
         "string": "string",
         "null": "null",
         "boolean": "boolean",

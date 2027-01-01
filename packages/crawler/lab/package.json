@@ -1,0 +1,1 @@
+{"name":"masteradin-lab","private":true,"type":"module","dependencies":{"axe-core":"4.14.1","lighthouse":"13.9.1","playwright":"1.66.1","puppeteer-core":"26.3.0"}}

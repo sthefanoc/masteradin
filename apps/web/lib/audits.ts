@@ -3,10 +3,56 @@ export interface Accepted {
   id: string;
   statusUrl: string;
 }
+export interface Analysis {
+  version: number;
+  findings: Array<Finding>;
+  redirects: Array<number>;
+  crawlers: Record<string, string>;
+  devices: Array<Device>;
+  lab: Lab | null;
+  gaps: Array<string>;
+  omitted: number;
+}
+export interface Device {
+  device: "mobile" | "desktop";
+  width: number;
+  height: number;
+  observedAt: string;
+  textChanged: boolean | null;
+  overflow: boolean;
+  controls: boolean;
+  focus: boolean;
+  violations: Array<string> | null;
+  incomplete: number | null;
+}
 export interface Evidence {
   selector: string;
   excerpt: string;
   textHash: string;
+}
+export interface Finding {
+  rule: string;
+  version: number;
+  category: string;
+  status: "pass" | "warning" | "fail" | "unknown" | "irrelevant" | "info";
+  severity: "high" | "medium" | "low" | "info";
+  weight: number;
+  effort: "low" | "medium" | "high";
+  blocking: boolean;
+  confidence: "observed" | "review";
+  remediation: string;
+  source: string;
+  evidenceIndex: number;
+}
+export interface Lab {
+  device: string;
+  scope: string;
+  version: string;
+  observedAt: string;
+  omitted: number;
+  fcpMs: number | null;
+  lcpMs: number | null;
+  cls: number | null;
 }
 export interface Page {
   id: string;
@@ -15,6 +61,7 @@ export interface Page {
   skip: string | null;
   observedAt: string;
   evidence: Array<Evidence>;
+  analysis: Analysis | null;
 }
 export interface Progress {
   state: "queued" | "running" | "complete" | "partial" | "failed";
@@ -32,6 +79,14 @@ export interface Report {
   expiresAt: string;
   progress: Progress;
   pages: Array<Page>;
+  scores: Array<Score>;
+}
+export interface Score {
+  category: string;
+  evaluated: number;
+  applicable: number;
+  coverage: number | null;
+  score: number | null;
 }
 export interface Submission {
   url: string;

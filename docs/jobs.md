@@ -31,7 +31,7 @@ await cancel(job.id);
 
 A retry uses the same key and canonical input until deletion or expiry. Reusing a key with different input returns 409. A fresh scan uses a new key and consumes quota. The API enforces three per session and network bucket and ten per origin over a rolling hour. A 429 includes Retry-After seconds. Deleting a report leaves the anonymous quota charges in place until the hour ends.
 
-Submission returns 202 with an ID and status path. Status includes the number of processed attempts, limit, skip counts and next polling delay. An unfinished report returns 409. A root exclusion returns a failed result with a reason such as `robots_denied`. A skipped child or interrupted sample with useful pages yields a partial result. A completed sample indicates collection only. The report currently stores observed HTTP status, URL and bounded title evidence. Deterministic checks and the interactive UI come in MA-104 and MA-105.
+Submission returns 202 with an ID and status path. Status includes the number of processed attempts, limit, skip counts and next polling delay. An unfinished report returns 409. A root exclusion returns a failed result with a reason such as `robots_denied`. A skipped child or interrupted sample with useful pages yields a partial result. A completed sample indicates collection only. The report includes [versioned findings and scores](methodology.md), status, URL and bounded evidence. The interactive UI comes in MA-105.
 
 DELETE cancels and immediately removes the audit, pages, evidence, outbox and any queued ID. Unknown, unauthorized, deleted and expired IDs all return 404. An already issued network request may finish. Fenced writes prevent a late result from restoring deleted data.
 

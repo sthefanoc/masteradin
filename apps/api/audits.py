@@ -12,6 +12,7 @@ from fastapi import APIRouter, Header, HTTPException, Request, Response
 from apps.api.contracts import Accepted, Page, Progress, Report, Submission
 from apps.api.jobs import DB, Row, database, purge
 from packages.crawler.policy import Denied, canonical, origin
+from packages.scoring.v1 import scores
 
 router = APIRouter(prefix="/api/v1")
 COOKIE = "__Host-masteradin"
@@ -141,8 +142,8 @@ def submit(
             charge(db, buckets)
             job = uuid4()
             db.execute(
-                """INSERT INTO audits (id,owner_digest,key_digest,url,locale,page_limit,expires_at,deadline)
-                    VALUES (%s,%s,%s,%s,%s,%s,now()+make_interval(hours=>%s),now()+make_interval(secs=>%s))""",
+                """INSERT INTO audits (id,owner_digest,key_digest,url,locale,page_limit,expires_at,deadline,version)
+                    VALUES (%s,%s,%s,%s,%s,%s,now()+make_interval(hours=>%s),now()+make_interval(secs=>%s),2)""",
                 (
                     job,
                     session,
@@ -199,10 +200,11 @@ def report(request: Request, audit_id: str) -> Report:
         if state.nextPollMs:
             raise HTTPException(409, "pending")
         pages = db.execute(
-            """SELECT id,url,status,skip,observed_at AS "observedAt",evidence
+            """SELECT id,url,status,skip,observed_at AS "observedAt",evidence,analysis
              FROM audit_pages WHERE audit_id=%s ORDER BY position""",
             (row["id"],),
         )
+        items = [Page.model_validate(item) for item in pages]
         return Report(
             version=row["version"],
             url=row["url"],
@@ -210,7 +212,10 @@ def report(request: Request, audit_id: str) -> Report:
             createdAt=row["created_at"],
             expiresAt=row["expires_at"],
             progress=state,
-            pages=[Page.model_validate(item) for item in pages],
+            pages=items,
+            scores=scores(item.analysis for item in items)
+            if row["version"] == 2 and row["state"] != "failed"
+            else [],
         )
 
 

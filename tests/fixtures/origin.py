@@ -1,5 +1,7 @@
 """Immutable synthetic seed data for the isolated Compose origin."""
 
+import json
+
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse, PlainTextResponse
 
@@ -35,7 +37,28 @@ def page(locale: str, slug: str = "") -> str:
     links = " ".join(
         f'<a href="/{locale}/{key}">{label}</a>' for key, label in pages.items()
     )
-    return f'<!doctype html><html lang="{locale}"><title>{title}</title><h1>{title}</h1><nav>{links}</nav></html>'
+    details = ""
+    if slug == "product":
+        currency, amount, supply = (
+            ("BRL", "R$129,00", "Em estoque")
+            if locale == "pt-BR"
+            else ("USD", "USD 129.00", "In stock")
+        )
+        product = json.dumps(
+            {
+                "@context": "https://schema.org",
+                "@type": "Product",
+                "name": title,
+                "offers": {
+                    "@type": "Offer",
+                    "priceCurrency": currency,
+                    "price": "119.00",
+                    "availability": "https://schema.org/InStock",
+                },
+            }
+        )
+        details = f'<p>{amount}</p><p>{supply}</p><script type="application/ld+json">{product}</script>'
+    return f'<!doctype html><html lang="{locale}"><title>{title}</title><h1>{title}</h1>{details}<nav>{links}</nav></html>'
 
 
 # Dedicated synthetic probes. No submitted paths, URL parameters or bodies stored.

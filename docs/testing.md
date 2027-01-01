@@ -17,6 +17,10 @@ QA records commands, environment, commit, time, outcomes and sanitized evidence.
 - [ ] Confirm a real secure browser accepts the session cookie on the configured origin and retains ownership through refresh. The isolated HTTP smoke client holds the cookie in memory for its API requests.
 - [ ] Verify the ingress passes the intended network identity to the trusted application boundary before enabling public submissions.
 
+## Technical audit evidence
+
+Run make check with the isolated fixture stack. Verify both device observations, real axe results, a mobile Lighthouse paint measurement and zero denied origin hits. Confirm that the product reports a mismatch between the visible 129 and declared 119. Inspect [scope gaps](methodology.md) and private evidence. Verify declared GPTBot exclusions have no score effect and a browser outage preserves HTML checks.
+
 ## Handoff for the promotion PR
 
 Copy this block and complete it. Leave production fields for the owner.

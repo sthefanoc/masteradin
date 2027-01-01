@@ -4,6 +4,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from packages.audit_engine.models import Analysis, Score
+
 
 class Submission(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
@@ -39,6 +41,7 @@ class Page(BaseModel):
     skip: str | None
     observedAt: datetime
     evidence: list[Evidence]
+    analysis: Analysis | None
 
 
 class Report(BaseModel):
@@ -49,3 +52,4 @@ class Report(BaseModel):
     expiresAt: datetime
     progress: Progress
     pages: list[Page]
+    scores: list[Score]
